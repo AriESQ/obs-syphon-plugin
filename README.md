@@ -10,6 +10,15 @@ A macOS plugin for OBS Studio that sends video to other applications via [Syphon
 - **GPU and CPU paths** — the filter uses `gs_copy_texture` for zero-copy GPU sharing; the output uses a raw video callback for backend-agnostic compatibility
 - **Universal binary** — builds for both Apple Silicon (arm64) and Intel (x86_64)
 
+## Install via Homebrew
+
+```bash
+brew tap ryrotella/obs-syphon-plugin https://github.com/ryrotella/obs-syphon-plugin
+brew install --HEAD obs-syphon
+```
+
+This requires OBS Studio to be installed (`brew install --cask obs` if needed). The plugin is symlinked into the OBS plugins directory automatically. Restart OBS to load it.
+
 ## Requirements
 
 - macOS 12.0+
@@ -22,8 +31,8 @@ A macOS plugin for OBS Studio that sends video to other applications via [Syphon
 
 ```bash
 # Clone the repo
-git clone https://github.com/ryrotella/obs-syphon.git
-cd obs-syphon
+git clone https://github.com/ryrotella/obs-syphon-plugin.git
+cd obs-syphon-plugin
 
 # Fetch OBS source headers (needed for the local-deps fallback)
 cd deps
