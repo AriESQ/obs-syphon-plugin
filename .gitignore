@@ -1,0 +1,10 @@
+build/
+deps/obs-studio-src/
+deps/syphon-src/
+deps/Syphon.framework/
+.DS_Store
+*.swp
+*.swo
+.vscode/
+.idea/
+.claude/
