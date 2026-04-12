@@ -4,9 +4,9 @@ class ObsSyphon < Formula
   license "GPL-2.0-or-later"
 
   # Stable: uncomment and update when you tag a release
-  # url "https://github.com/ryrotella/obs-syphon-plugin/archive/refs/tags/v1.0.0.tar.gz"
-  # sha256 "REPLACE_WITH_SHA256"
-  # version "1.0.0"
+  url "https://github.com/ryrotella/obs-syphon-plugin/archive/refs/tags/v1.0.0.tar.gz"
+  sha256 "a8d671e46a7fb795ec1090ff22ce85b79c7292280c39c36a76fdbcfb5b67f0c2"
+  version "1.0.0"
 
   head "https://github.com/ryrotella/obs-syphon-plugin.git", branch: "main"
 
