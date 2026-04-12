@@ -14,7 +14,7 @@ A macOS plugin for OBS Studio that sends video to other applications via [Syphon
 
 ```bash
 brew tap ryrotella/obs-syphon-plugin https://github.com/ryrotella/obs-syphon-plugin
-brew install --HEAD obs-syphon
+brew install obs-syphon
 ```
 
 This requires OBS Studio to be installed (`brew install --cask obs` if needed). The plugin is symlinked into the OBS plugins directory automatically. Restart OBS to load it.
