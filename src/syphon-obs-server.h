@@ -36,7 +36,8 @@
 - (void)publishFrameData:(const uint8_t *)data
                  linesize:(uint32_t)linesize
                     width:(size_t)width
-                   height:(size_t)height;
+                   height:(size_t)height
+                  flipped:(BOOL)flipped;
 
 /*
  * Destroy OBS graphics resources (gs_texture_t).

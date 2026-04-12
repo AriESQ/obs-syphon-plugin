@@ -26,7 +26,25 @@ struct syphon_filter_data {
 	uint32_t height;
 	bool active;
 	bool rendering;
+	bool flip;
 };
+
+/* ── Helpers ──────────────────────────────────────────────────────── */
+
+static const char *filter_effective_name(struct syphon_filter_data *data)
+{
+	if (data->server_name && *data->server_name)
+		return data->server_name;
+
+	/* Default: use the parent source name */
+	obs_source_t *parent = obs_filter_get_parent(data->source);
+	if (parent) {
+		const char *name = obs_source_get_name(parent);
+		if (name && *name)
+			return name;
+	}
+	return "OBS Source";
+}
 
 /* ── Offscreen render callback ────────────────────────────────────── */
 
@@ -45,7 +63,6 @@ static void syphon_filter_offscreen_render(void *param, uint32_t cx,
 	if (!target || !parent)
 		return;
 
-	/* Only render when the parent source is actually showing */
 	if (!obs_source_showing(parent))
 		return;
 
@@ -61,15 +78,23 @@ static void syphon_filter_offscreen_render(void *param, uint32_t cx,
 	if (!gs_texrender_begin(data->texrender, width, height))
 		return;
 
-	/* Prevent re-entrancy if the source triggers another render */
 	data->rendering = true;
 
 	struct vec4 clear_color;
 	vec4_zero(&clear_color);
 	gs_clear(GS_CLEAR_COLOR, &clear_color, 0.0f, 0);
-	/* Flip Y: Syphon expects bottom-up (OpenGL convention),
-	 * but OBS renders top-down. Swapping top/bottom corrects this. */
-	gs_ortho(0.0f, (float)width, (float)height, 0.0f, -100.0f, 100.0f);
+
+	if (data->flip) {
+		/* User requested inversion */
+		gs_ortho(0.0f, (float)width, 0.0f, (float)height,
+			 -100.0f, 100.0f);
+	} else {
+		/* Default: top-down output (matches Syphon convention).
+		 * Swap top/bottom so OBS's top-down rendering lands
+		 * correctly in the texture. */
+		gs_ortho(0.0f, (float)width, (float)height, 0.0f,
+			 -100.0f, 100.0f);
+	}
 
 	gs_blend_state_push();
 	gs_blend_function(GS_BLEND_ONE, GS_BLEND_ZERO);
@@ -99,15 +124,7 @@ static void syphon_filter_start_server(struct syphon_filter_data *data)
 	if (data->server)
 		return;
 
-	const char *name = data->server_name;
-	if (!name || !*name) {
-		/* Default: use the parent source name */
-		obs_source_t *parent = obs_filter_get_parent(data->source);
-		if (parent)
-			name = obs_source_get_name(parent);
-		if (!name || !*name)
-			name = "OBS Source";
-	}
+	const char *name = filter_effective_name(data);
 
 	data->server =
 		[[SyphonOBSServer alloc] initWithName:@(name) options:nil];
@@ -126,7 +143,6 @@ static void syphon_filter_stop_server(struct syphon_filter_data *data)
 	[data->server destroyGraphicsResources];
 	[data->server stop];
 	data->server = nil;
-	syphon_log(LOG_INFO, "Syphon filter server stopped");
 }
 
 static void *syphon_filter_create(obs_data_t *settings, obs_source_t *source)
@@ -138,7 +154,8 @@ static void *syphon_filter_create(obs_data_t *settings, obs_source_t *source)
 	data->rendering = false;
 
 	const char *name = obs_data_get_string(settings, "server_name");
-	data->server_name = name && *name ? bstrdup(name) : NULL;
+	data->server_name = (name && *name) ? bstrdup(name) : NULL;
+	data->flip = obs_data_get_bool(settings, "flip");
 
 	obs_enter_graphics();
 	data->texrender = gs_texrender_create(GS_BGRA, GS_ZS_NONE);
@@ -173,12 +190,23 @@ static void syphon_filter_update(void *param, obs_data_t *settings)
 {
 	struct syphon_filter_data *data = param;
 	const char *name = obs_data_get_string(settings, "server_name");
+	bool flip = obs_data_get_bool(settings, "flip");
+
+	bool name_changed = false;
+	if (!data->server_name && name && *name)
+		name_changed = true;
+	else if (data->server_name && (!name || !*name))
+		name_changed = true;
+	else if (data->server_name && name &&
+		 strcmp(data->server_name, name) != 0)
+		name_changed = true;
 
 	bfree(data->server_name);
 	data->server_name = (name && *name) ? bstrdup(name) : NULL;
+	data->flip = flip;
 
-	/* Restart the server if it's running (name may have changed) */
-	if (data->active && data->server) {
+	/* Restart server if name changed while active */
+	if (name_changed && data->active && data->server) {
 		obs_enter_graphics();
 		syphon_filter_stop_server(data);
 		obs_leave_graphics();
@@ -190,9 +218,6 @@ static void syphon_filter_video_render(void *param, gs_effect_t *effect)
 {
 	UNUSED_PARAMETER(effect);
 	struct syphon_filter_data *data = param;
-
-	/* Pass video through unchanged — the actual Syphon publishing
-	 * happens in the offscreen render callback */
 	obs_source_skip_video_filter(data->source);
 }
 
@@ -219,21 +244,31 @@ static void syphon_filter_deactivate(void *param)
 
 static obs_properties_t *syphon_filter_get_properties(void *param)
 {
-	UNUSED_PARAMETER(param);
+	struct syphon_filter_data *data = param;
 
 	obs_properties_t *props = obs_properties_create();
 
-	obs_properties_add_text(
+	obs_property_t *name_prop = obs_properties_add_text(
 		props, "server_name",
 		obs_module_text("SyphonFilter.ServerName"),
 		OBS_TEXT_DEFAULT);
+	obs_property_set_long_description(name_prop,
+		obs_module_text("SyphonFilter.ServerName.Description"));
 
+	obs_property_t *flip_prop = obs_properties_add_bool(
+		props, "flip",
+		obs_module_text("SyphonFilter.Flip"));
+	obs_property_set_long_description(flip_prop,
+		obs_module_text("SyphonFilter.Flip.Description"));
+
+	UNUSED_PARAMETER(data);
 	return props;
 }
 
 static void syphon_filter_get_defaults(obs_data_t *settings)
 {
 	obs_data_set_default_string(settings, "server_name", "");
+	obs_data_set_default_bool(settings, "flip", false);
 }
 
 static uint32_t syphon_filter_get_width(void *param)

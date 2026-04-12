@@ -138,7 +138,7 @@ add_library(${PROJECT_NAME} MODULE
   src/syphon-obs-server.m
   src/syphon-output.m
   src/syphon-filter.m
-  src/syphon-source.m
+  src/syphon-settings.m
 )
 
 # Find simde (needed by OBS headers for ARM SIMD compatibility)

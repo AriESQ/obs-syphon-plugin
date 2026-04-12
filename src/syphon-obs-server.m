@@ -84,6 +84,7 @@
 		 linesize:(uint32_t)linesize
 		    width:(size_t)width
 		   height:(size_t)height
+		 flipped:(BOOL)flipped
 {
 	if (!data || width == 0 || height == 0)
 		return;
@@ -113,11 +114,20 @@
 	size_t surfBytesPerRow = IOSurfaceGetBytesPerRow(_cpuSurface);
 	size_t copyBytes = width * 4; /* BGRA = 4 bytes per pixel */
 
-	/* Copy rows in reverse order: OBS frame data is top-down,
-	 * but Syphon expects bottom-up (OpenGL convention) */
-	for (size_t y = 0; y < height; y++) {
-		memcpy((uint8_t *)baseAddr + y * surfBytesPerRow,
-		       data + (height - 1 - y) * linesize, copyBytes);
+	if (flipped) {
+		/* User requested inversion — reverse row order */
+		for (size_t y = 0; y < height; y++) {
+			memcpy((uint8_t *)baseAddr + y * surfBytesPerRow,
+			       data + (height - 1 - y) * linesize,
+			       copyBytes);
+		}
+	} else {
+		/* Default: direct copy. OBS raw frames are top-down,
+		 * which matches Syphon's expected orientation. */
+		for (size_t y = 0; y < height; y++) {
+			memcpy((uint8_t *)baseAddr + y * surfBytesPerRow,
+			       data + y * linesize, copyBytes);
+		}
 	}
 
 	IOSurfaceUnlock(_cpuSurface, 0, NULL);

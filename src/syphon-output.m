@@ -14,23 +14,20 @@
 #import "plugin-support.h"
 #import "syphon-obs-server.h"
 
+/* ── Config accessors (from syphon-settings.m) ────────────────────── */
+
+extern const char *syphon_config_server_name(void);
+extern bool syphon_config_auto_start(void);
+extern bool syphon_config_flip(void);
+
 /* ── Data ─────────────────────────────────────────────────────────── */
 
 struct syphon_output_data {
 	obs_output_t *output;
 	SyphonOBSServer *server;
 	bool active;
+	bool flip;
 };
-
-/* ── Helpers ──────────────────────────────────────────────────────── */
-
-static const char *syphon_output_get_server_name(obs_data_t *settings)
-{
-	const char *name = obs_data_get_string(settings, "server_name");
-	if (!name || !*name)
-		name = "OBS Studio";
-	return name;
-}
 
 /* ── Output callbacks ─────────────────────────────────────────────── */
 
@@ -46,6 +43,7 @@ static void *syphon_output_create(obs_data_t *settings, obs_output_t *output)
 		bzalloc(sizeof(struct syphon_output_data));
 	data->output = output;
 	data->active = false;
+	data->flip = false; /* default: no flip needed, OBS is top-down like Syphon */
 
 	UNUSED_PARAMETER(settings);
 	return data;
@@ -71,12 +69,12 @@ static void syphon_output_destroy(void *param)
 static bool syphon_output_start(void *param)
 {
 	struct syphon_output_data *data = param;
-	obs_data_t *settings = obs_output_get_settings(data->output);
-	const char *name = syphon_output_get_server_name(settings);
+
+	const char *name = syphon_config_server_name();
+	data->flip = syphon_config_flip();
 
 	data->server =
 		[[SyphonOBSServer alloc] initWithName:@(name) options:nil];
-	obs_data_release(settings);
 
 	if (!data->server) {
 		syphon_log(LOG_ERROR,
@@ -127,26 +125,13 @@ static void syphon_output_raw_video(void *param, struct video_data *frame)
 	[data->server publishFrameData:frame->data[0]
 			       linesize:frame->linesize[0]
 				  width:ovi.output_width
-				 height:ovi.output_height];
-}
-
-static void syphon_output_update(void *param, obs_data_t *settings)
-{
-	struct syphon_output_data *data = param;
-
-	/* If the server is running and the name changed, restart it */
-	if (data->active && data->server) {
-		syphon_output_stop(data, 0);
-		syphon_output_start(data);
-	}
-
-	UNUSED_PARAMETER(settings);
+				 height:ovi.output_height
+				flipped:data->flip];
 }
 
 static obs_properties_t *syphon_output_get_properties(void *param)
 {
 	UNUSED_PARAMETER(param);
-
 	obs_properties_t *props = obs_properties_create();
 
 	obs_properties_add_text(props, "server_name",
@@ -175,14 +160,13 @@ struct obs_output_info create_syphon_output_info(void)
 	info.start = syphon_output_start;
 	info.stop = syphon_output_stop;
 	info.raw_video = syphon_output_raw_video;
-	info.update = syphon_output_update;
 	info.get_properties = syphon_output_get_properties;
 	info.get_defaults = syphon_output_get_defaults;
 
 	return info;
 }
 
-/* ── Output singleton + Tools menu integration ────────────────────── */
+/* ── Output singleton + management ────────────────────────────────── */
 
 static obs_output_t *syphon_output_instance = NULL;
 
@@ -212,10 +196,8 @@ void syphon_output_toggle(void)
 
 	if (obs_output_active(syphon_output_instance)) {
 		obs_output_stop(syphon_output_instance);
-		syphon_log(LOG_INFO, "Syphon output toggled OFF");
 	} else {
 		obs_output_start(syphon_output_instance);
-		syphon_log(LOG_INFO, "Syphon output toggled ON");
 	}
 }
 
@@ -230,13 +212,24 @@ void syphon_output_auto_start(void)
 	if (!syphon_output_instance)
 		return;
 
-	obs_data_t *settings =
-		obs_output_get_settings(syphon_output_instance);
-	bool auto_start = obs_data_get_bool(settings, "auto_start");
-	obs_data_release(settings);
-
-	if (auto_start && !obs_output_active(syphon_output_instance)) {
+	if (syphon_config_auto_start() &&
+	    !obs_output_active(syphon_output_instance)) {
 		obs_output_start(syphon_output_instance);
 		syphon_log(LOG_INFO, "Syphon output auto-started");
 	}
+}
+
+void syphon_output_apply_settings(const char *name, bool flip)
+{
+	if (!syphon_output_instance)
+		return;
+
+	/* If running, restart with new settings */
+	if (obs_output_active(syphon_output_instance)) {
+		obs_output_stop(syphon_output_instance);
+		obs_output_start(syphon_output_instance);
+	}
+
+	UNUSED_PARAMETER(name);
+	UNUSED_PARAMETER(flip);
 }
