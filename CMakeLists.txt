@@ -258,12 +258,15 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
 )
 
 # ── Post-build: copy locale data into plugin bundle ──────────────────
+# OBS resolves a macOS plugin's data directory to Contents/Resources, so locale
+# files belong at Contents/Resources/locale — an extra data/ level here makes
+# OBS log "Failed to load 'en-US' text for module".
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E make_directory
-    "$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>/Contents/Resources/data/locale"
+    "$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>/Contents/Resources/locale"
   COMMAND ${CMAKE_COMMAND} -E copy_directory
     "${CMAKE_SOURCE_DIR}/data/locale"
-    "$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>/Contents/Resources/data/locale"
+    "$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>/Contents/Resources/locale"
   COMMENT "Copying locale data into plugin bundle"
 )
 
@@ -271,8 +274,12 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
 set(OBS_PLUGIN_DIR "$ENV{HOME}/Library/Application Support/obs-studio/plugins"
   CACHE PATH "OBS Studio plugins directory")
 
+# USE_SOURCE_PERMISSIONS is required: install(DIRECTORY) otherwise applies its
+# default file permissions, stripping the executable bit from the plugin binary
+# and from the bundled Syphon.framework binary.
 install(DIRECTORY "$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>"
   DESTINATION "${OBS_PLUGIN_DIR}"
+  USE_SOURCE_PERMISSIONS
 )
 
 message(STATUS "obs-syphon ${PROJECT_VERSION} configured for macOS ${CMAKE_OSX_DEPLOYMENT_TARGET}")
