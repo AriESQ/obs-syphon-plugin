@@ -8,7 +8,7 @@ A macOS plugin for OBS Studio that sends video to other applications via [Syphon
 - **Syphon Filter** — attach to any individual source to share just that source's video
 - **Native settings panel** — configure server name, auto-start, and vertical flip from an AppKit UI (no Qt dependency)
 - **GPU and CPU paths** — the filter uses `gs_copy_texture` for zero-copy GPU sharing; the output uses a raw video callback for backend-agnostic compatibility
-- **Universal binary** — builds for both Apple Silicon (arm64) and Intel (x86_64)
+- **Matches your OBS install** — the build detects the architecture of the installed OBS and compiles to match (OBS ships separate Apple Silicon and Intel macOS builds, and a plugin must match the host application)
 
 ## Install via Homebrew
 
@@ -24,7 +24,7 @@ This requires OBS Studio to be installed (`brew install --cask obs` if needed). 
 - macOS 12.0+
 - [OBS Studio](https://obsproject.com/) installed at `/Applications/OBS.app`
 - CMake 3.28+
-- [Syphon.framework](https://github.com/Syphon/Syphon-Framework) (can be copied from OBS.app or built from source)
+- [Syphon.framework](https://github.com/Syphon/Syphon-Framework) — the binary can be copied from OBS.app, but its headers must come from a source checkout (see [Building](#building))
 - [simde](https://github.com/simd-everywhere/simde) — install via `brew install simde`
 
 ## Building
@@ -40,14 +40,24 @@ git clone --depth 1 --branch 32.1.1 https://github.com/obsproject/obs-studio.git
 cd ..
 
 # Place Syphon.framework in deps/ (if not already present)
-# Option A: copy from OBS.app
 cp -R /Applications/OBS.app/Contents/Frameworks/Syphon.framework deps/
-# Option B: build from source (see https://github.com/Syphon/Syphon-Framework)
+
+# Fetch Syphon headers. The framework shipped inside OBS.app has no Headers
+# directory — macOS strips headers from frameworks embedded in an app bundle —
+# so the source checkout supplies them. Linking still uses the framework binary
+# above, keeping the plugin bound to the same Syphon build OBS itself loads.
+cd deps
+git clone --depth 1 https://github.com/Syphon/Syphon-Framework.git syphon-src
+cd ..
 
 # Build
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
+
+If you have a Syphon.framework that *does* include a `Headers` directory (for
+example one you built yourself), the build uses it directly and the
+`syphon-src` checkout is not needed.
 
 ## Installing
 
@@ -88,7 +98,9 @@ src/
 data/
   locale/en-US.ini       UI strings
 deps/
-  Syphon.framework/      Syphon framework (not checked in)
+  Syphon.framework/      Syphon framework, linked against (not checked in)
+  syphon-src/            Syphon source checkout, headers only (not checked in)
+  obs-studio-src/        OBS source checkout, headers only (not checked in)
 ```
 
 ## License
