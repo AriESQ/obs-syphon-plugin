@@ -103,6 +103,37 @@ deps/
   obs-studio-src/        OBS source checkout, headers only (not checked in)
 ```
 
+## Known limitations
+
+**The Syphon Output (Tools menu) works.** Verified against an external Syphon
+receiver: 3,560 consecutive frames with no drops.
+
+**The Syphon Filter (per-source) does not.** Two distinct problems, both open:
+
+- *Filter on a scene never starts a server.* `syphon_filter_start_server()` is
+  reached only from the `activate` callback, and OBS fires `activate` when a
+  source transitions from inactive to active. Adding the filter to a scene that
+  is already live therefore never triggers it, and no Syphon server is created —
+  OBS logs nothing at all. Starting the server from `update`/`show` as well, or
+  checking `obs_source_active()` at filter creation, would cover this.
+
+- *Filter on a source starts a server but publishes no frames.* The server is
+  created (`Syphon filter server started` appears in the OBS log) but a receiver
+  sees nothing.
+
+Diagnosis of the second case is blocked by a lack of logging: the offscreen
+render callback in `syphon-filter.m` has five silent early-returns (inactive
+server, missing target/parent, parent not showing, zero dimensions, texrender
+begin failure), and `publishTexture:` in `syphon-obs-server.m` silently returns
+if the IOSurface or the IOSurface-backed texture cannot be created. None of
+these log anything, so the failing branch cannot be identified from a log alone.
+Adding `syphon_log(LOG_WARNING, ...)` to those paths is the first step.
+
+Worth checking as part of that: the filter's GPU path depends on
+`gs_texture_create_from_iosurface` and `gs_copy_texture`, so it should be
+verified under both the OpenGL and Metal renderers — OBS 32 offers both on
+macOS, and they are meaningfully different code paths in libobs.
+
 ## License
 
 GPL-2.0-or-later. See source file headers for details.
